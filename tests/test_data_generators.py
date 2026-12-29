@@ -230,6 +230,25 @@ class TestKerasDataGenerator(unittest.TestCase):
         self.assertEqual(x.shape, (28, 28, 1))
         self.assertEqual(y.shape, (10,))
 
+    def test_sequence_advances_and_restarts(self):
+        sequence = self.data_gen.iterator
+        for i in range(len(sequence) + 1):
+            x, y = self.data_gen.get_batch()
+            expected_x, expected_y = sequence[i % len(sequence)]
+            np.testing.assert_array_equal(x, expected_x)
+            np.testing.assert_array_equal(y, expected_y)
+
+    def test_generator_function(self):
+        def batches():
+            for i in range(2):
+                yield np.array([i]), np.array([i + 1])
+
+        data_gen = KerasDataGenerator(batches, size=2, batch_size=1)
+        for i in (0, 1, 0):
+            x, y = data_gen.get_batch()
+            np.testing.assert_array_equal(x, [i])
+            np.testing.assert_array_equal(y, [i + 1])
+
     def test_imagedatagen_interface(self):
         train_size, batch_size = 20, 5
         x_train, y_train = np.random.rand(train_size, 28, 28, 1), np.random.randint(0, 2, size=(train_size, 10))

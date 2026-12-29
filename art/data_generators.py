@@ -28,7 +28,7 @@ from __future__ import annotations
 import abc
 import inspect
 import logging
-from collections.abc import Generator, Iterator
+from collections.abc import Callable, Generator, Iterator
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -187,6 +187,7 @@ class KerasDataGenerator(DataGenerator):
             | keras.preprocessing.image.ImageDataGenerator
             | tf.keras.preprocessing.image.ImageDataGenerator
             | Generator
+            | Callable[[], Generator]
         ),
         size: int | None,
         batch_size: int,
@@ -202,6 +203,8 @@ class KerasDataGenerator(DataGenerator):
         """
         super().__init__(size=size, batch_size=batch_size)
         self._iterator = iterator
+        # Keep the original input available to Keras and start iteration on the first get_batch call.
+        self._current: Iterator[Any] = iter(())
 
     def get_batch(self) -> tuple:
         """
@@ -210,11 +213,12 @@ class KerasDataGenerator(DataGenerator):
 
         :return: A tuple containing a batch of data `(x, y)`.
         """
-        if inspect.isgeneratorfunction(self.iterator):
-            return next(self.iterator)
-
-        iter_ = iter(self.iterator)
-        return next(iter_)
+        try:
+            return next(self._current)
+        except StopIteration:
+            source = self.iterator
+            self._current = source() if inspect.isgeneratorfunction(source) else iter(source)
+            return next(self._current)
 
 
 class PyTorchDataGenerator(DataGenerator):
